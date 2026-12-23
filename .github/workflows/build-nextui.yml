@@ -1,0 +1,36 @@
+name: Build Brick Mines
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test mine rules
+        run: |
+          make test
+          node tests/preview_test.cjs
+      - name: Build and smoke test SDL2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev pkg-config
+          make desktop
+          SDL_VIDEODRIVER=dummy ./build/brick-mines --smoke-test
+      - name: Build for TrimUI Brick
+        run: |
+          docker pull ghcr.io/loveretro/tg5040-toolchain:latest
+          docker run --rm -v "$GITHUB_WORKSPACE:/root/workspace/game" -w /root/workspace/game ghcr.io/loveretro/tg5040-toolchain:latest make handheld
+      - name: Package
+        run: |
+          test -f "build/Brick Mines.pak/brick-mines"
+          cd build
+          zip -r BrickMines-NextUI.zip "Brick Mines.pak"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BrickMines-NextUI
+          path: build/BrickMines-NextUI.zip
+          if-no-files-found: error
