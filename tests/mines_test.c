@@ -1,9 +1,24 @@
 #include "../src/mines.h"
+#include "../src/records.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
 int main(void) {
+    MineRecords records,loaded;
+    const char *path="build/test-mine-records.txt";
+    records_load(&records,"build/nonexistent-mine-records.txt");
+    assert(!records.best_ms[0]);
+    assert(records_improve(&records,0,12345));
+    assert(!records_improve(&records,0,15000));
+    assert(records_improve(&records,0,10000));
+    assert(records_improve(&records,6,62540));
+    assert(records_save(&records,path));
+    records_load(&loaded,path);
+    assert(memcmp(&records,&loaded,sizeof(records))==0);
+    remove(path);
+    char duration[32]; format_duration(duration,sizeof(duration),62540);
+    assert(strcmp(duration,"01:02.5")==0);
     MineGame g,other;
     for(int p=0;p<MINE_PRESET_COUNT;p++) for(uint32_t seed=1;seed<=100;seed++) {
         mine_reset(&g,p,seed);

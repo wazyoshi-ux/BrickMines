@@ -2,13 +2,13 @@ CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra -std=c99
 SDL_CFLAGS ?= $(shell pkg-config --cflags sdl2 2>/dev/null)
 SDL_LIBS ?= $(shell pkg-config --libs sdl2 2>/dev/null)
-SOURCES := src/main.c src/mines.c
+SOURCES := src/main.c src/mines.c src/records.c
 BUILD := build
 .PHONY: test desktop handheld clean
 
 test:
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) src/mines.c tests/mines_test.c -o $(BUILD)/mines-test
+	$(CC) $(CFLAGS) src/mines.c src/records.c tests/mines_test.c -o $(BUILD)/mines-test
 	./$(BUILD)/mines-test
 
 desktop:

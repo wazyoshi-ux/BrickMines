@@ -1,6 +1,7 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include "mines.h"
+#include "records.h"
 #include "font.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +10,9 @@
 
 static SDL_Renderer *r;
 static MineGame game;
+static MineRecords records;
+static Uint32 started_at, finished_ms;
+static const char *save_path;
 static int preset=2, choosing=1, cursor_x, cursor_y, running=1;
 static uint32_t round_id;
 static SDL_Joystick *joy;
@@ -25,6 +29,8 @@ static void text(int x,int y,int scale,const char *s) {
         if(*s>='A'&&*s<='Z') n=10+*s-'A';
         if(*s=='-') { rect(x,y+3*scale,5*scale,scale); continue; }
         if(*s=='+') { rect(x,y+3*scale,5*scale,scale); rect(x+2*scale,y+scale,scale,5*scale); continue; }
+        if(*s==':') { rect(x+2*scale,y+2*scale,scale,scale); rect(x+2*scale,y+5*scale,scale,scale); continue; }
+        if(*s=='.') { rect(x+2*scale,y+6*scale,scale,scale); continue; }
         if(n<0) continue;
         for(int j=0;j<7;j++) for(int i=0;i<5;i++)
             if(glyphs[n][j]&(1<<(4-i))) rect(x+i*scale,y+j*scale,scale,scale);
@@ -88,9 +94,14 @@ static void draw_sizes(void) {
         color(i==preset?249:196,i==preset?215:220,i==preset?145:210);
         text(120,y+15,2,mine_presets[i].name);
         char dims[32]; snprintf(dims,sizeof(dims),"%d X %d",mine_presets[i].width,mine_presets[i].height);
-        color(149,176,176); text(292,y+15,2,dims);
-        char bombs[32]; snprintf(bombs,sizeof(bombs),"%d MINES",mine_presets[i].mines);
-        color(149,176,176); text(450,y+15,2,bombs);
+        color(149,176,176); text(220,y+15,2,dims);
+        char bombs[32]; snprintf(bombs,sizeof(bombs),"%d M",mine_presets[i].mines);
+        color(149,176,176); text(332,y+15,2,bombs);
+        char best[32];
+        if(records.best_ms[i]) format_duration(best,sizeof(best),records.best_ms[i]);
+        else strcpy(best,"--:--.-");
+        color(149,176,176); text(415,y+15,1,"BEST");
+        text(451,y+15,2,best);
     }
     color(49,76,85); rect(60,438,520,2);
     color(151,180,179); centered(320,458,2,"A SELECT   B EXIT");
@@ -135,10 +146,24 @@ static void tile(int x,int y,int width,int height,const MineCell *cell,int curso
         rect(x,y,2,height); rect(x+width-2,y,2,height);
     }
 }
+static Uint32 current_ms(void) {
+    return game.status==MINE_PLAYING ? (Uint32)(SDL_GetTicks()-started_at) : finished_ms;
+}
 static void draw_board(void) {
+    color(24,40,49); rect(0,0,640,40);
+    color(58,83,91); rect(0,38,640,2); rect(210,5,1,30); rect(424,5,1,30);
+    char current[32],best[32],remaining[32];
+    format_duration(current,sizeof(current),current_ms());
+    if(records.best_ms[preset]) format_duration(best,sizeof(best),records.best_ms[preset]);
+    else strcpy(best,"--:--.-");
+    snprintf(remaining,sizeof(remaining),"%d",game.mines-game.flags);
+    color(149,176,176); text(12,4,1,"TIME"); text(224,4,1,"BEST"); text(438,4,1,"MINES");
+    color(249,204,120); text(12,17,2,current);
+    color(160,209,176); text(224,17,2,best);
+    color(249,204,120); text(438,17,2,remaining);
     for(int y=0;y<game.height;y++) for(int x=0;x<game.width;x++) {
         int left=x*640/game.width, right=(x+1)*640/game.width;
-        int top=y*480/game.height, bottom=(y+1)*480/game.height;
+        int top=40+y*440/game.height, bottom=40+(y+1)*440/game.height;
         tile(left,top,right-left,bottom-top,&game.cells[y*game.width+x],x==cursor_x&&y==cursor_y);
     }
     if(game.status==MINE_WON || game.status==MINE_LOST) {
@@ -160,11 +185,25 @@ static void new_board(void) {
     uint64_t counter=SDL_GetPerformanceCounter();
     uint32_t seed=(uint32_t)counter ^ (uint32_t)(counter>>32) ^ (uint32_t)time(NULL) ^ (++round_id*0x9e3779b9u);
     mine_reset(&game,preset,seed);
+    started_at=finished_ms=0;
     cursor_x=game.width/2; cursor_y=game.height/2; choosing=0;
+}
+static void reveal_at(int x,int y) {
+    MineStatus before=game.status;
+    Uint32 now=SDL_GetTicks();
+    mine_reveal(&game,x,y);
+    if(before==MINE_READY && game.status!=MINE_READY) started_at=now;
+    if((before==MINE_READY || before==MINE_PLAYING) &&
+       (game.status==MINE_WON || game.status==MINE_LOST)) {
+        finished_ms=(Uint32)(SDL_GetTicks()-started_at);
+        if(game.status==MINE_WON && records_improve(&records,preset,finished_ms)) {
+            if(!records_save(&records,save_path)) fprintf(stderr,"Could not save mine records: %s\n",save_path);
+        }
+    }
 }
 static void confirm(void) {
     if(choosing || game.status==MINE_WON || game.status==MINE_LOST) new_board();
-    else mine_reveal(&game,cursor_x,cursor_y);
+    else reveal_at(cursor_x,cursor_y);
 }
 static void back(void) {
     if(choosing) running=0;
@@ -188,6 +227,9 @@ static void open_joy(int index) { if(!joy) joy=SDL_JoystickOpen(index); }
 int main(int argc,char **argv) {
     int smoke=argc>1 && strcmp(argv[1],"--smoke-test")==0;
     SDL_SetMainReady();
+    save_path=getenv("MINES_SAVE_PATH");
+    if(!save_path || !*save_path) save_path="brick-mines-records.txt";
+    records_load(&records,save_path);
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_JOYSTICK|SDL_INIT_TIMER)<0) {
         fprintf(stderr,"SDL: %s\n",SDL_GetError()); return 1;
     }
@@ -250,7 +292,7 @@ int main(int argc,char **argv) {
             move(dx,dy); repeat_at=now+85;
         }
         if(smoke && frames==0) confirm();
-        if(smoke && frames==1) mine_reveal(&game,cursor_x,cursor_y);
+        if(smoke && frames==1) reveal_at(cursor_x,cursor_y);
         draw();
         if(smoke && ++frames>=5) running=0;
         SDL_Delay(8);

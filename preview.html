@@ -15,9 +15,29 @@ const ctx=document.getElementById('screen').getContext('2d');
 const presets=[['TINY',10,6,8],['SMALL',14,9,18],['MEDIUM',18,12,32],
   ['LARGE',22,14,52],['XL',26,17,76],['XXL',30,19,104],['MAX',32,21,132]];
 let preset=2,choosing=true,game=null,cx=0,cy=0;
+const recordKey='brick-mines-best-ms-v1';
+let best=Array(presets.length).fill(0);
+try {
+  const saved=JSON.parse(localStorage.getItem(recordKey));
+  if(Array.isArray(saved))best=best.map((_,i)=>Number.isInteger(saved[i])&&saved[i]>0&&saved[i]<=4294967295?saved[i]:0);
+} catch(e) {}
+function clockNow(){return typeof performance!=='undefined'?performance.now():Date.now()}
+function duration(ms){
+  const t=Math.floor(ms/100);
+  return String(Math.floor(t/600)).padStart(2,'0')+':'+String(Math.floor(t/10)%60).padStart(2,'0')+'.'+t%10;
+}
+function improveRecord(p,ms){
+  ms=Math.max(1,Math.floor(ms));
+  if(best[p]&&best[p]<=ms)return;
+  best[p]=ms;
+  try {localStorage.setItem(recordKey,JSON.stringify(best))} catch(e) {}
+}
+function currentTime(){
+  return game.status==='playing'?Math.max(0,Math.floor(clockNow()-game.started)):game.elapsed;
+}
 function reset(){
   const [,w,h,mines]=presets[preset];
-  game={w,h,mines,flags:0,opened:0,status:'ready',cells:Array.from({length:w*h},()=>({mine:false,n:0,open:false,flag:false}))};
+  game={w,h,mines,flags:0,opened:0,status:'ready',started:0,elapsed:0,cells:Array.from({length:w*h},()=>({mine:false,n:0,open:false,flag:false}))};
   cx=Math.floor(w/2);cy=Math.floor(h/2);choosing=false;
 }
 function valid(x,y){return x>=0&&y>=0&&x<game.w&&y<game.h}
@@ -36,8 +56,8 @@ function generate(x,y){
 function reveal(x,y){
   if(!game||!valid(x,y)||!['ready','playing'].includes(game.status))return;
   const g=game,c=g.cells[y*g.w+x];if(c.open||c.flag)return;
-  if(g.status==='ready')generate(x,y);
-  if(c.mine){c.open=true;g.status='lost';return}
+  if(g.status==='ready'){g.started=clockNow();generate(x,y)}
+  if(c.mine){c.open=true;g.elapsed=currentTime();g.status='lost';return}
   const q=[y*g.w+x];c.open=true;g.opened++;
   for(let k=0;k<q.length;k++){
     const n=q[k],a=g.cells[n];if(a.n)continue;
@@ -48,7 +68,9 @@ function reveal(x,y){
       if(!b.open&&!b.flag&&!b.mine){b.open=true;g.opened++;q.push(ni)}
     }
   }
-  if(g.opened===g.w*g.h-g.mines)g.status='won';
+  if(g.opened===g.w*g.h-g.mines){
+    g.elapsed=currentTime();g.status='won';improveRecord(preset,g.elapsed);
+  }
 }
 function mark(x,y){
   if(!game||!valid(x,y)||!['ready','playing'].includes(game.status))return;
@@ -72,8 +94,9 @@ function label(c,size,x,y,s,center=false){
   ctx.fillStyle=c;ctx.font='bold '+size+'px monospace';ctx.textAlign=center?'center':'left';ctx.fillText(s,x,y);ctx.textAlign='left';
 }
 function bounds(x,y){
-  const a=Math.floor(x*640/game.w),b=Math.floor(y*480/game.h);
-  return [a,b,Math.floor((x+1)*640/game.w)-a,Math.floor((y+1)*480/game.h)-b];
+  const a=Math.floor(x*640/game.w);
+  const top=40+Math.floor(y*440/game.h);
+  return [a,top,Math.floor((x+1)*640/game.w)-a,40+Math.floor((y+1)*440/game.h)-top];
 }
 function mineIcon(x,y,s,boom){
   const p=(a,b,w,h,c)=>box(c,x+a*s/16,y+b*s/16,w*s/16,h*s/16);
@@ -94,13 +117,20 @@ function draw(){
       box(i===preset?'#304949':'#182831',63,y+3,514,38);
       mineIcon(75,y+8,28,false);
       label(i===preset?'#f9d791':'#c4dcd2',16,120,y+28,name);
-      label('#95b0b0',16,292,y+28,w+' X '+h);
-      label('#95b0b0',16,450,y+28,m+' MINES');
+      label('#95b0b0',16,220,y+28,w+' X '+h);
+      label('#95b0b0',16,332,y+28,m+' M');
+      label('#95b0b0',14,415,y+28,'BEST '+(best[i]?duration(best[i]):'--:--.-'));
     });
     box('#314c55',60,438,520,2);
     label('#97b4b3',16,320,473,'A SELECT   B EXIT',true);return;
   }
   const g=game;
+  box('#182831',0,0,640,40);box('#3a535b',0,38,640,2);
+  box('#3a535b',210,5,1,30);box('#3a535b',424,5,1,30);
+  label('#95b0b0',10,12,12,'TIME');label('#95b0b0',10,224,12,'BEST');label('#95b0b0',10,438,12,'MINES');
+  label('#f9cc78',18,12,32,duration(currentTime()));
+  label('#a0d1b0',18,224,32,best[preset]?duration(best[preset]):'--:--.-');
+  label('#f9cc78',18,438,32,String(g.mines-g.flags));
   for(let y=0;y<g.h;y++)for(let x=0;x<g.w;x++){
     const c=g.cells[y*g.w+x],[a,b,w,s]=bounds(x,y),z=Math.min(w,s);
     const ix=a+Math.floor((w-z)/2),iy=b+Math.floor((s-z)/2);
@@ -151,11 +181,13 @@ function pointer(e){
     if(x>=60&&x<=580&&i>=0&&i<presets.length&&(y-96)%49<44){preset=i;confirm()}
   }else{
     if(x<0||y<0||x>=640||y>=480)return;
-    const xx=Math.ceil((Math.floor(x)+1)*game.w/640)-1,yy=Math.ceil((Math.floor(y)+1)*game.h/480)-1;
+    if(y<40)return;
+    const xx=Math.ceil((Math.floor(x)+1)*game.w/640)-1,yy=Math.ceil((Math.floor(y)-39)*game.h/440)-1;
     if(!valid(xx,yy))return;cx=xx;cy=yy;
     if(e.button===2)flag();else confirm();
   }
 }
 ctx.canvas.addEventListener('pointerdown',pointer);ctx.canvas.addEventListener('contextmenu',e=>e.preventDefault());
 draw();
+if(typeof setInterval!=='undefined')setInterval(()=>{if(!choosing&&game&&game.status==='playing')draw()},100);
 </script></html>
