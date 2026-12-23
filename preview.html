@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brick Mines</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f1a21;color:#dae8da;font:16px system-ui}
+main{width:min(96vw,800px);padding:12px}canvas{width:100%;display:block;image-rendering:pixelated;border:1px solid #3a535b}
+p{text-align:center;color:#94adad}.pad{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button{background:#314c55;color:#dae8da;border:1px solid #66868a;border-radius:6px;padding:10px 17px;font-size:18px;cursor:pointer}
+</style>
+<main><canvas id="screen" width="640" height="480"></canvas>
+<p>方向键移动 · 回车打开 · F 插旗 · Esc 选择尺寸。鼠标左键打开，右键插旗。</p>
+<div class="pad"><button data-move="-1,0">←</button><button data-move="0,-1">↑</button><button data-move="0,1">↓</button><button data-move="1,0">→</button><button id="open">打开</button><button id="flag">插旗</button><button id="size">返回</button></div></main>
+<script>
+const ctx=document.getElementById('screen').getContext('2d');
+const presets=[['SMALL',9,9,10],['MEDIUM',14,11,25],['LARGE',20,15,60]];
+let preset=1,choosing=true,game=null,cx=0,cy=0;
+function reset(){
+  const [,w,h,mines]=presets[preset];
+  game={w,h,mines,flags:0,opened:0,status:'ready',cells:Array.from({length:w*h},()=>({mine:false,n:0,open:false,flag:false}))};
+  cx=Math.floor(w/2);cy=Math.floor(h/2);choosing=false;
+}
+function valid(x,y){return x>=0&&y>=0&&x<game.w&&y<game.h}
+function generate(x,y){
+  const g=game,candidates=[];
+  for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++)if(Math.abs(i-x)>1||Math.abs(j-y)>1)candidates.push(j*g.w+i);
+  for(let k=0;k<g.mines;k++){
+    const p=k+Math.floor(Math.random()*(candidates.length-k));
+    [candidates[k],candidates[p]]=[candidates[p],candidates[k]];g.cells[candidates[k]].mine=true;
+  }
+  for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++)if(!g.cells[j*g.w+i].mine)
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)
+      if(valid(i+dx,j+dy)&&g.cells[(j+dy)*g.w+i+dx].mine)g.cells[j*g.w+i].n++;
+  g.status='playing';
+}
+function reveal(x,y){
+  if(!game||!valid(x,y)||!['ready','playing'].includes(game.status))return;
+  const g=game,c=g.cells[y*g.w+x];if(c.open||c.flag)return;
+  if(g.status==='ready')generate(x,y);
+  if(c.mine){c.open=true;g.status='lost';return}
+  const q=[y*g.w+x];c.open=true;g.opened++;
+  for(let k=0;k<q.length;k++){
+    const n=q[k],a=g.cells[n];if(a.n)continue;
+    const xx=n%g.w,yy=Math.floor(n/g.w);
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const nx=xx+dx,ny=yy+dy;if(!valid(nx,ny))continue;
+      const ni=ny*g.w+nx,b=g.cells[ni];
+      if(!b.open&&!b.flag&&!b.mine){b.open=true;g.opened++;q.push(ni)}
+    }
+  }
+  if(g.opened===g.w*g.h-g.mines)g.status='won';
+}
+function mark(x,y){
+  if(!game||!valid(x,y)||!['ready','playing'].includes(game.status))return;
+  const c=game.cells[y*game.w+x];if(c.open)return;
+  if(c.flag){c.flag=false;game.flags--}
+  else if(game.flags<game.mines){c.flag=true;game.flags++}
+}
+function move(dx,dy){
+  if(choosing)preset=(preset+(dy||dx)+3)%3;
+  else{cx=Math.max(0,Math.min(game.w-1,cx+dx));cy=Math.max(0,Math.min(game.h-1,cy+dy))}
+  draw();
+}
+function confirm(){
+  if(choosing||game.status==='won'||game.status==='lost')reset();
+  else reveal(cx,cy);draw();
+}
+function flag(){if(choosing)return;mark(cx,cy);draw()}
+function back(){if(!choosing){choosing=true;draw()}}
+function box(c,x,y,w,h){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+function label(c,size,x,y,s,center=false){
+  ctx.fillStyle=c;ctx.font='bold '+size+'px monospace';ctx.textAlign=center?'center':'left';ctx.fillText(s,x,y);ctx.textAlign='left';
+}
+function geometry(){
+  const s=Math.min(42,Math.floor(624/game.w),Math.floor(420/game.h));
+  return [s,Math.floor((640-s*game.w)/2),36+Math.floor((420-s*game.h)/2)];
+}
+function mineIcon(x,y,s,boom){
+  const p=(a,b,w,h,c)=>box(c,x+a*s/16,y+b*s/16,w*s/16,h*s/16);
+  p(2,7,12,2,'#51666b');p(7,2,2,12,'#51666b');
+  for(let j=3;j<=12;j++)for(let i=3;i<=12;i++)
+    if((2*i-15)**2+(2*j-15)**2<=100)p(i,j,1,1,boom?'#c73f39':'#1b2831');
+  p(5,5,3,2,'#9bb8b4');
+}
+function draw(){
+  box('#0f1a21',0,0,640,480);
+  for(let y=36;y<456;y+=24)for(let x=0;x<640;x+=24)box('#142129',x,y,2,2);
+  if(choosing){
+    mineIcon(300,10,40,false);
+    label('#eccc82',36,320,85,'BRICK MINES',true);
+    label('#8fabaa',18,320,117,'SELECT MAP SIZE',true);
+    presets.forEach(([name,w,h,m],i)=>{
+      const y=137+i*91;box(i===preset?'#f0bf65':'#314c55',106,y,428,76);
+      box(i===preset?'#304949':'#182831',109,y+3,422,70);
+      label(i===preset?'#f9d791':'#c4dcd2',25,190,y+32,name);
+      label('#95b0b0',17,190,y+61,w+' X '+h);
+      label('#95b0b0',17,379,y+43,m+' MINES');
+    });
+    label('#97b4b3',17,320,460,'A SELECT   B BACK',true);return;
+  }
+  const g=game,[s,ox,oy]=geometry();
+  box('#182831',0,0,640,35);box('#3a535b',0,33,640,2);
+  label('#dae8da',18,12,24,'BRICK MINES');label('#f9cc78',18,469,24,'MINES '+(g.mines-g.flags));
+  for(let y=0;y<g.h;y++)for(let x=0;x<g.w;x++){
+    const c=g.cells[y*g.w+x],a=ox+x*s,b=oy+y*s;
+    const show=c.mine&&(c.open||g.status==='lost'||g.status==='won');
+    if(c.open||(show&&!c.flag)){
+      box('#4f696d',a,b,s,s);box(c.mine&&c.open?'#d8644f':'#a4bbb3',a+1,b+1,s-2,s-2);
+      box('#bccdc1',a+2,b+2,s-4,1);
+    }else{
+      box('#182931',a,b,s,s);box('#425b65',a+1,b+1,s-2,s-2);
+      box('#66848a',a+2,b+2,s-4,3);box('#66848a',a+2,b+2,3,s-4);
+      box('#264d55',a+3,b+s-5,s-5,3);box('#4c676e',a+6,b+6,s-12,s-12);
+    }
+    if(show&&!c.flag)mineIcon(a+2,b+2,s-4,c.open);
+    else if(c.flag){
+      box('#203037',a+s*.3,b+s*.78,s*.48,s*.1);box('#203037',a+s*.44,b+s*.2,s*.1,s*.6);
+      for(let j=0;j<5;j++)box('#da4941',a+s*.52,b+s*(.2+j*.06),s*(.36-j*.045),s*.06);
+    }else if(c.open&&c.n){
+      const colors=['','#2550a6','#20734c','#ab3933','#5b3d8f','#85362e','#196f75','#273039','#556064'];
+      label(colors[c.n],Math.floor(s*.65),a+s/2,b+s*.73,String(c.n),true);
+    }
+    if(c.flag&&!c.mine&&g.status==='lost'){
+      ctx.strokeStyle='#f55341';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(a+5,b+5);ctx.lineTo(a+s-5,b+s-5);
+      ctx.moveTo(a+s-5,b+5);ctx.lineTo(a+5,b+s-5);ctx.stroke();
+    }
+    if(x===cx&&y===cy){
+      box('#ffca64',a,b,s,2);box('#ffca64',a,b+s-2,s,2);box('#ffca64',a,b,2,s);box('#ffca64',a+s-2,b,2,s);
+    }
+  }
+  box('#182831',0,456,640,24);box('#3a535b',0,456,640,2);
+  const hint=g.status==='won'?'CLEAR   A NEW   MENU SIZE':g.status==='lost'?'BOOM   A NEW   MENU SIZE':'A OPEN   B FLAG   MENU SIZE';
+  label('#97b4b3',17,320,475,hint,true);
+}
+document.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>move(...b.dataset.move.split(',').map(Number)));
+document.getElementById('open').onclick=confirm;document.getElementById('flag').onclick=flag;document.getElementById('size').onclick=back;
+addEventListener('keydown',e=>{
+  const d={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]};
+  if(d[e.key]){e.preventDefault();move(...d[e.key])}
+  else if(!e.repeat&&(e.key==='Enter'||e.code==='Space')){e.preventDefault();confirm()}
+  else if(!e.repeat&&(e.key==='f'||e.key==='x'))flag();
+  else if(!e.repeat&&e.key==='Escape')back();
+});
+function pointer(e){
+  const b=ctx.canvas.getBoundingClientRect(),x=(e.clientX-b.left)*640/b.width,y=(e.clientY-b.top)*480/b.height;
+  if(choosing){
+    const i=Math.floor((y-137)/91);
+    if(x>=106&&x<=534&&i>=0&&i<3&&(y-137)%91<76){preset=i;confirm()}
+  }else{
+    const [s,ox,oy]=geometry(),xx=Math.floor((x-ox)/s),yy=Math.floor((y-oy)/s);
+    if(!valid(xx,yy))return;cx=xx;cy=yy;
+    if(e.button===2)flag();else confirm();
+  }
+}
+ctx.canvas.addEventListener('pointerdown',pointer);ctx.canvas.addEventListener('contextmenu',e=>e.preventDefault());
+draw();
+</script></html>
