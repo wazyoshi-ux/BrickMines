@@ -1,8 +1,9 @@
 #include "mines.h"
 #include <string.h>
 
-const MinePreset mine_presets[3] = {
-    {"SMALL",9,9,10}, {"MEDIUM",14,11,25}, {"LARGE",20,15,60}
+const MinePreset mine_presets[MINE_PRESET_COUNT] = {
+    {"TINY",10,6,8}, {"SMALL",14,9,18}, {"MEDIUM",18,12,32},
+    {"LARGE",22,14,52}, {"XL",26,17,76}, {"XXL",30,19,104}, {"MAX",32,21,132}
 };
 static int valid(const MineGame *g,int x,int y) {
     return x>=0 && y>=0 && x<g->width && y<g->height;
@@ -13,7 +14,7 @@ static uint32_t next_random(MineGame *g) {
     return g->seed=x;
 }
 void mine_reset(MineGame *g,int preset,uint32_t seed) {
-    if(preset<0 || preset>=3) preset=0;
+    if(preset<0 || preset>=MINE_PRESET_COUNT) preset=0;
     memset(g,0,sizeof(*g));
     g->width=mine_presets[preset].width;
     g->height=mine_presets[preset].height;

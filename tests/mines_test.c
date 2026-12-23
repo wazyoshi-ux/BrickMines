@@ -5,7 +5,7 @@
 
 int main(void) {
     MineGame g,other;
-    for(int p=0;p<3;p++) for(uint32_t seed=1;seed<=100;seed++) {
+    for(int p=0;p<MINE_PRESET_COUNT;p++) for(uint32_t seed=1;seed<=100;seed++) {
         mine_reset(&g,p,seed);
         assert(g.status==MINE_READY && g.opened==0 && g.flags==0);
         int x=(int)(seed%(uint32_t)g.width), y=(int)((seed*7)%(uint32_t)g.height);

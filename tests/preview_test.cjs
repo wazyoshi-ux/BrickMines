@@ -7,11 +7,19 @@ const context={document:{getElementById:()=>({getContext:()=>ctx}),querySelector
   addEventListener:()=>{},Math};
 vm.createContext(context);vm.runInContext(script,context);
 vm.runInContext(`
-  for(let p=0;p<3;p++){
+  if(presets.length!==7)throw Error('preset count');
+  for(let p=0;p<presets.length;p++){
     preset=p;reset();mark(cx,cy);reveal(cx,cy);
     if(game.status!=='ready')throw Error('flagged cell opened');
     mark(cx,cy);reveal(cx,cy);
     if(game.status==='ready')throw Error('not generated');
+    const [left,top]=bounds(0,0),[right,bottom,w,h]=bounds(game.w-1,game.h-1);
+    if(left!==0||top!==0||right+w!==640||bottom+h!==480)throw Error('geometry');
+    for(let y=0;y<game.h;y++)for(let x=0;x<game.w;x++){
+      const [a,b,c,d]=bounds(x,y);
+      if(x+1<game.w&&bounds(x+1,y)[0]!==a+c)throw Error('horizontal gap');
+      if(y+1<game.h&&bounds(x,y+1)[1]!==b+d)throw Error('vertical gap');
+    }
     if(game.cells.filter(c=>c.mine).length!==game.mines)throw Error('mine count');
     for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++)
       if(valid(x,y)&&game.cells[y*game.w+x].mine)throw Error('unsafe first click');

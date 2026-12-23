@@ -9,7 +9,7 @@
 
 static SDL_Renderer *r;
 static MineGame game;
-static int preset=1, choosing=1, cursor_x, cursor_y, running=1;
+static int preset=2, choosing=1, cursor_x, cursor_y, running=1;
 static uint32_t round_id;
 static SDL_Joystick *joy;
 static void color(int red,int green,int blue) { SDL_SetRenderDrawColor(r,red,green,blue,255); }
@@ -75,89 +75,81 @@ static void background(void) {
     }
 }
 static void draw_sizes(void) {
-    mine_icon(300,10,40,0);
-    color(236,204,130); centered(320,55,4,"BRICK MINES");
-    color(143,171,174); centered(320,102,2,"SELECT MAP SIZE");
-    for(int i=0;i<3;i++) {
-        int y=137+i*91;
+    mine_icon(308,3,24,0);
+    color(236,204,130); centered(320,30,4,"BRICK MINES");
+    color(143,171,174); centered(320,66,2,"SELECT MAP SIZE");
+    for(int i=0;i<MINE_PRESET_COUNT;i++) {
+        int y=96+i*49;
         if(i==preset) {
-            color(240,191,101); rect(106,y,428,76);
-            color(48,73,73); rect(109,y+3,422,70);
-        } else panel(106,y,428,76);
-        color(29,47,55); rect(120,y+13,50,50);
-        for(int j=0;j<3;j++) for(int k=0;k<3;k++) {
-            color(78,109,115); rect(123+k*15,y+16+j*15,13,13);
-            color(105,137,139); rect(123+k*15,y+16+j*15,13,2);
-        }
+            color(240,191,101); rect(60,y,520,44);
+            color(48,73,73); rect(63,y+3,514,38);
+        } else panel(60,y,520,44);
+        mine_icon(75,y+8,28,0);
         color(i==preset?249:196,i==preset?215:220,i==preset?145:210);
-        text(190,y+13,3,mine_presets[i].name);
+        text(120,y+15,2,mine_presets[i].name);
         char dims[32]; snprintf(dims,sizeof(dims),"%d X %d",mine_presets[i].width,mine_presets[i].height);
-        color(149,176,176); text(190,y+47,2,dims);
+        color(149,176,176); text(292,y+15,2,dims);
         char bombs[32]; snprintf(bombs,sizeof(bombs),"%d MINES",mine_presets[i].mines);
-        color(149,176,176); text(379,y+32,2,bombs);
+        color(149,176,176); text(450,y+15,2,bombs);
     }
-    color(49,76,85); rect(106,422,428,2);
-    color(151,180,179); centered(320,443,2,"A SELECT   B EXIT");
+    color(49,76,85); rect(60,438,520,2);
+    color(151,180,179); centered(320,458,2,"A SELECT   B EXIT");
 }
-static void tile(int x,int y,int size,const MineCell *cell,int cursor) {
+static void tile(int x,int y,int width,int height,const MineCell *cell,int cursor) {
+    int size=width<height?width:height;
+    int icon_x=x+(width-size)/2, icon_y=y+(height-size)/2;
     int show_mine=cell->mine && (cell->open || game.status==MINE_LOST || game.status==MINE_WON);
     int wrong_flag=cell->flag && !cell->mine && game.status==MINE_LOST;
     if(cell->open || (show_mine && !cell->flag)) {
-        color(79,105,109); rect(x,y,size,size);
+        color(79,105,109); rect(x,y,width,height);
         if(cell->mine && cell->open) color(216,100,79);
         else color(164,187,179);
-        rect(x+1,y+1,size-2,size-2);
-        color(188,205,193); rect(x+2,y+2,size-4,1);
+        rect(x+1,y+1,width-2,height-2);
+        color(188,205,193); rect(x+2,y+2,width-4,1);
     } else {
-        color(24,41,49); rect(x,y,size,size);
-        color(66,91,101); rect(x+1,y+1,size-2,size-2);
-        color(102,132,138); rect(x+2,y+2,size-4,3); rect(x+2,y+2,3,size-4);
-        color(38,61,71); rect(x+3,y+size-5,size-5,3); rect(x+size-5,y+3,3,size-5);
-        color(76,103,110); rect(x+6,y+6,size-12,size-12);
+        color(24,41,49); rect(x,y,width,height);
+        color(66,91,101); rect(x+1,y+1,width-2,height-2);
+        color(102,132,138); rect(x+2,y+2,width-4,3); rect(x+2,y+2,3,height-4);
+        color(38,61,71); rect(x+3,y+height-5,width-5,3); rect(x+width-5,y+3,3,height-5);
+        color(76,103,110); rect(x+6,y+6,width-12,height-12);
     }
-    if(show_mine && !cell->flag) mine_icon(x+2,y+2,size-4,cell->open);
-    else if(cell->flag) flag_icon(x+2,y+2,size-4);
+    if(show_mine && !cell->flag) mine_icon(icon_x+2,icon_y+2,size-4,cell->open);
+    else if(cell->flag) flag_icon(icon_x+2,icon_y+2,size-4);
     else if(cell->open && cell->adjacent) {
         static const int colors[9][3]={{0,0,0},{37,80,166},{32,115,76},{171,57,51},
             {91,61,143},{133,54,46},{25,111,117},{39,48,57},{85,96,100}};
         int n=cell->adjacent, scale=size/10;
         color(colors[n][0],colors[n][1],colors[n][2]);
         char s[2]={(char)('0'+n),0};
-        centered(x+size/2,y+(size-7*scale)/2,scale,s);
+        centered(x+width/2,y+(height-7*scale)/2,scale,s);
     }
     if(wrong_flag) {
         color(245,83,65);
         for(int i=0;i<10;i++) {
-            pixel(x,y,size,3+i,3+i,2,2); pixel(x,y,size,12-i,3+i,2,2);
+            pixel(icon_x,icon_y,size,3+i,3+i,2,2); pixel(icon_x,icon_y,size,12-i,3+i,2,2);
         }
     }
     if(cursor) {
         color(255,202,100);
-        rect(x,y,size,2); rect(x,y+size-2,size,2);
-        rect(x,y,2,size); rect(x+size-2,y,2,size);
+        rect(x,y,width,2); rect(x,y+height-2,width,2);
+        rect(x,y,2,height); rect(x+width-2,y,2,height);
     }
 }
 static void draw_board(void) {
-    int size=(640-16)/game.width;
-    int vertical=420/game.height;
-    if(size>vertical) size=vertical;
-    if(size>42) size=42;
-    int ox=(640-size*game.width)/2, oy=36+(420-size*game.height)/2;
-    color(24,40,49); rect(0,0,640,35); rect(0,456,640,24);
-    color(58,83,91); rect(0,33,640,2); rect(0,456,640,2);
-    color(218,232,218); text(12,10,2,"BRICK MINES");
-    char count[32]; snprintf(count,sizeof(count),"%d",game.mines-game.flags);
-    color(148,173,173); text(469,10,2,"MINES");
-    color(249,204,120); text(545,10,2,count);
-    panel(ox-3,oy-3,size*game.width+6,size*game.height+6);
-    for(int y=0;y<game.height;y++) for(int x=0;x<game.width;x++)
-        tile(ox+x*size,oy+y*size,size,&game.cells[y*game.width+x],x==cursor_x&&y==cursor_y);
-    color(148,173,173);
-    if(game.status==MINE_WON) {
-        color(135,218,155); centered(320,461,2,"CLEAR   A NEW   MENU SIZE");
-    } else if(game.status==MINE_LOST) {
-        color(255,151,107); centered(320,461,2,"BOOM   A NEW   MENU SIZE");
-    } else centered(320,461,2,"A OPEN   B FLAG   MENU SIZE");
+    for(int y=0;y<game.height;y++) for(int x=0;x<game.width;x++) {
+        int left=x*640/game.width, right=(x+1)*640/game.width;
+        int top=y*480/game.height, bottom=(y+1)*480/game.height;
+        tile(left,top,right-left,bottom-top,&game.cells[y*game.width+x],x==cursor_x&&y==cursor_y);
+    }
+    if(game.status==MINE_WON || game.status==MINE_LOST) {
+        panel(140,195,360,90);
+        if(game.status==MINE_WON) {
+            color(135,218,155); centered(320,207,3,"CLEAR");
+        } else {
+            color(255,151,107); centered(320,207,3,"BOOM");
+        }
+        color(148,173,173); centered(320,250,2,"A NEW   MENU SIZE");
+    }
 }
 static void draw(void) {
     background();
@@ -185,7 +177,7 @@ static void flag(void) {
 static void move(int dx,int dy) {
     if(choosing) {
         int delta=dy?dy:dx;
-        if(delta) preset=(preset+delta+3)%3;
+        if(delta) preset=(preset+delta+MINE_PRESET_COUNT)%MINE_PRESET_COUNT;
     } else {
         int x=cursor_x+dx,y=cursor_y+dy;
         if(x>=0&&x<game.width) cursor_x=x;

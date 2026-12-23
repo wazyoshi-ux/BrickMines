@@ -12,8 +12,9 @@ button{background:#314c55;color:#dae8da;border:1px solid #66868a;border-radius:6
 <div class="pad"><button data-move="-1,0">←</button><button data-move="0,-1">↑</button><button data-move="0,1">↓</button><button data-move="1,0">→</button><button id="open">打开</button><button id="flag">插旗</button><button id="size">返回</button></div></main>
 <script>
 const ctx=document.getElementById('screen').getContext('2d');
-const presets=[['SMALL',9,9,10],['MEDIUM',14,11,25],['LARGE',20,15,60]];
-let preset=1,choosing=true,game=null,cx=0,cy=0;
+const presets=[['TINY',10,6,8],['SMALL',14,9,18],['MEDIUM',18,12,32],
+  ['LARGE',22,14,52],['XL',26,17,76],['XXL',30,19,104],['MAX',32,21,132]];
+let preset=2,choosing=true,game=null,cx=0,cy=0;
 function reset(){
   const [,w,h,mines]=presets[preset];
   game={w,h,mines,flags:0,opened:0,status:'ready',cells:Array.from({length:w*h},()=>({mine:false,n:0,open:false,flag:false}))};
@@ -56,7 +57,7 @@ function mark(x,y){
   else if(game.flags<game.mines){c.flag=true;game.flags++}
 }
 function move(dx,dy){
-  if(choosing)preset=(preset+(dy||dx)+3)%3;
+  if(choosing)preset=(preset+(dy||dx)+presets.length)%presets.length;
   else{cx=Math.max(0,Math.min(game.w-1,cx+dx));cy=Math.max(0,Math.min(game.h-1,cy+dy))}
   draw();
 }
@@ -70,9 +71,9 @@ function box(c,x,y,w,h){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
 function label(c,size,x,y,s,center=false){
   ctx.fillStyle=c;ctx.font='bold '+size+'px monospace';ctx.textAlign=center?'center':'left';ctx.fillText(s,x,y);ctx.textAlign='left';
 }
-function geometry(){
-  const s=Math.min(42,Math.floor(624/game.w),Math.floor(420/game.h));
-  return [s,Math.floor((640-s*game.w)/2),36+Math.floor((420-s*game.h)/2)];
+function bounds(x,y){
+  const a=Math.floor(x*640/game.w),b=Math.floor(y*480/game.h);
+  return [a,b,Math.floor((x+1)*640/game.w)-a,Math.floor((y+1)*480/game.h)-b];
 }
 function mineIcon(x,y,s,boom){
   const p=(a,b,w,h,c)=>box(c,x+a*s/16,y+b*s/16,w*s/16,h*s/16);
@@ -85,51 +86,54 @@ function draw(){
   box('#0f1a21',0,0,640,480);
   for(let y=36;y<456;y+=24)for(let x=0;x<640;x+=24)box('#142129',x,y,2,2);
   if(choosing){
-    mineIcon(300,10,40,false);
-    label('#eccc82',36,320,85,'BRICK MINES',true);
-    label('#8fabaa',18,320,117,'SELECT MAP SIZE',true);
+    mineIcon(308,3,24,false);
+    label('#eccc82',32,320,58,'BRICK MINES',true);
+    label('#8fabaa',16,320,80,'SELECT MAP SIZE',true);
     presets.forEach(([name,w,h,m],i)=>{
-      const y=137+i*91;box(i===preset?'#f0bf65':'#314c55',106,y,428,76);
-      box(i===preset?'#304949':'#182831',109,y+3,422,70);
-      label(i===preset?'#f9d791':'#c4dcd2',25,190,y+32,name);
-      label('#95b0b0',17,190,y+61,w+' X '+h);
-      label('#95b0b0',17,379,y+43,m+' MINES');
+      const y=96+i*49;box(i===preset?'#f0bf65':'#314c55',60,y,520,44);
+      box(i===preset?'#304949':'#182831',63,y+3,514,38);
+      mineIcon(75,y+8,28,false);
+      label(i===preset?'#f9d791':'#c4dcd2',16,120,y+28,name);
+      label('#95b0b0',16,292,y+28,w+' X '+h);
+      label('#95b0b0',16,450,y+28,m+' MINES');
     });
-    label('#97b4b3',17,320,460,'A SELECT   B BACK',true);return;
+    box('#314c55',60,438,520,2);
+    label('#97b4b3',16,320,473,'A SELECT   B EXIT',true);return;
   }
-  const g=game,[s,ox,oy]=geometry();
-  box('#182831',0,0,640,35);box('#3a535b',0,33,640,2);
-  label('#dae8da',18,12,24,'BRICK MINES');label('#f9cc78',18,469,24,'MINES '+(g.mines-g.flags));
+  const g=game;
   for(let y=0;y<g.h;y++)for(let x=0;x<g.w;x++){
-    const c=g.cells[y*g.w+x],a=ox+x*s,b=oy+y*s;
+    const c=g.cells[y*g.w+x],[a,b,w,s]=bounds(x,y),z=Math.min(w,s);
+    const ix=a+Math.floor((w-z)/2),iy=b+Math.floor((s-z)/2);
     const show=c.mine&&(c.open||g.status==='lost'||g.status==='won');
     if(c.open||(show&&!c.flag)){
-      box('#4f696d',a,b,s,s);box(c.mine&&c.open?'#d8644f':'#a4bbb3',a+1,b+1,s-2,s-2);
-      box('#bccdc1',a+2,b+2,s-4,1);
+      box('#4f696d',a,b,w,s);box(c.mine&&c.open?'#d8644f':'#a4bbb3',a+1,b+1,w-2,s-2);
+      box('#bccdc1',a+2,b+2,w-4,1);
     }else{
-      box('#182931',a,b,s,s);box('#425b65',a+1,b+1,s-2,s-2);
-      box('#66848a',a+2,b+2,s-4,3);box('#66848a',a+2,b+2,3,s-4);
-      box('#264d55',a+3,b+s-5,s-5,3);box('#4c676e',a+6,b+6,s-12,s-12);
+      box('#182931',a,b,w,s);box('#425b65',a+1,b+1,w-2,s-2);
+      box('#66848a',a+2,b+2,w-4,3);box('#66848a',a+2,b+2,3,s-4);
+      box('#264d55',a+3,b+s-5,w-5,3);box('#4c676e',a+6,b+6,w-12,s-12);
     }
-    if(show&&!c.flag)mineIcon(a+2,b+2,s-4,c.open);
+    if(show&&!c.flag)mineIcon(ix+2,iy+2,z-4,c.open);
     else if(c.flag){
-      box('#203037',a+s*.3,b+s*.78,s*.48,s*.1);box('#203037',a+s*.44,b+s*.2,s*.1,s*.6);
-      for(let j=0;j<5;j++)box('#da4941',a+s*.52,b+s*(.2+j*.06),s*(.36-j*.045),s*.06);
+      box('#203037',ix+z*.3,iy+z*.78,z*.48,z*.1);box('#203037',ix+z*.44,iy+z*.2,z*.1,z*.6);
+      for(let j=0;j<5;j++)box('#da4941',ix+z*.52,iy+z*(.2+j*.06),z*(.36-j*.045),z*.06);
     }else if(c.open&&c.n){
       const colors=['','#2550a6','#20734c','#ab3933','#5b3d8f','#85362e','#196f75','#273039','#556064'];
-      label(colors[c.n],Math.floor(s*.65),a+s/2,b+s*.73,String(c.n),true);
+      label(colors[c.n],Math.floor(z*.65),a+w/2,b+s/2+z*.23,String(c.n),true);
     }
     if(c.flag&&!c.mine&&g.status==='lost'){
-      ctx.strokeStyle='#f55341';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(a+5,b+5);ctx.lineTo(a+s-5,b+s-5);
-      ctx.moveTo(a+s-5,b+5);ctx.lineTo(a+5,b+s-5);ctx.stroke();
+      ctx.strokeStyle='#f55341';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(a+5,b+5);ctx.lineTo(a+w-5,b+s-5);
+      ctx.moveTo(a+w-5,b+5);ctx.lineTo(a+5,b+s-5);ctx.stroke();
     }
     if(x===cx&&y===cy){
-      box('#ffca64',a,b,s,2);box('#ffca64',a,b+s-2,s,2);box('#ffca64',a,b,2,s);box('#ffca64',a+s-2,b,2,s);
+      box('#ffca64',a,b,w,2);box('#ffca64',a,b+s-2,w,2);box('#ffca64',a,b,2,s);box('#ffca64',a+w-2,b,2,s);
     }
   }
-  box('#182831',0,456,640,24);box('#3a535b',0,456,640,2);
-  const hint=g.status==='won'?'CLEAR   A NEW   MENU SIZE':g.status==='lost'?'BOOM   A NEW   MENU SIZE':'A OPEN   B FLAG   MENU SIZE';
-  label('#97b4b3',17,320,475,hint,true);
+  if(g.status==='won'||g.status==='lost'){
+    box('#314c55',140,195,360,90);box('#182831',142,197,356,86);
+    label(g.status==='won'?'#87da9b':'#ff976b',24,320,228,g.status==='won'?'CLEAR':'BOOM',true);
+    label('#94adad',16,320,265,'A NEW   MENU SIZE',true);
+  }
 }
 document.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>move(...b.dataset.move.split(',').map(Number)));
 document.getElementById('open').onclick=confirm;document.getElementById('flag').onclick=flag;document.getElementById('size').onclick=back;
@@ -143,10 +147,11 @@ addEventListener('keydown',e=>{
 function pointer(e){
   const b=ctx.canvas.getBoundingClientRect(),x=(e.clientX-b.left)*640/b.width,y=(e.clientY-b.top)*480/b.height;
   if(choosing){
-    const i=Math.floor((y-137)/91);
-    if(x>=106&&x<=534&&i>=0&&i<3&&(y-137)%91<76){preset=i;confirm()}
+    const i=Math.floor((y-96)/49);
+    if(x>=60&&x<=580&&i>=0&&i<presets.length&&(y-96)%49<44){preset=i;confirm()}
   }else{
-    const [s,ox,oy]=geometry(),xx=Math.floor((x-ox)/s),yy=Math.floor((y-oy)/s);
+    if(x<0||y<0||x>=640||y>=480)return;
+    const xx=Math.ceil((Math.floor(x)+1)*game.w/640)-1,yy=Math.ceil((Math.floor(y)+1)*game.h/480)-1;
     if(!valid(xx,yy))return;cx=xx;cy=yy;
     if(e.button===2)flag();else confirm();
   }
