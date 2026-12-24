@@ -52,35 +52,55 @@
 #define BM_HINT_SCALE BM_U
 #define BM_HINT_H (7*BM_HINT_SCALE)
 #define BM_LINE_Y_AT(bottom) ((bottom)-BM_FOOTER_H)
-#define BM_HINT_Y_AT(line_y,bottom) \
-    ((line_y)+BM_LINE_H+(((bottom)-((line_y)+BM_LINE_H))-BM_HINT_H)/2)
+#define BM_HINT_Y_AT(line_y,line_h,bottom,hint_h) \
+    ((line_y)+(line_h)+(((bottom)-((line_y)+(line_h)))-(hint_h))/2)
 #define BM_LINE_X (64*BM_U)
 #define BM_LINE_W (192*BM_U)
 #define BM_LINE_Y BM_LINE_Y_AT(BM_PANEL_BOTTOM)
 #define BM_HINT_X (BM_LINE_X+2*BM_U)
-#define BM_HINT_Y BM_HINT_Y_AT(BM_LINE_Y,BM_PANEL_BOTTOM)
+#define BM_HINT_Y BM_HINT_Y_AT(BM_LINE_Y,BM_LINE_H,BM_PANEL_BOTTOM,BM_HINT_H)
 #define BM_HINT "A SELECT  B BACK"
 #define BM_HINT_BOTTOM (BM_HINT_Y+BM_HINT_H)
 
 /* Full-screen variant: for a menu shown with no game behind it (Brick Mines
-   size picker). Same footer rule, wider rows, still no top line. */
+   size picker, BRICK_MENU_UNIT=2 / 640x480). Same footer rule, keys and EXIT
+   slot as the small panel, but its own larger typography, wider rows and
+   evenly spread columns. Still no top line. */
 #define BM_FULL_X (0)
 #define BM_FULL_Y (0)
 #define BM_FULL_W (320*BM_U)
 #define BM_FULL_H (240*BM_U)
 #define BM_FULL_BOTTOM (BM_FULL_Y+BM_FULL_H)
-#define BM_FULL_LINE_X (16*BM_U)
-#define BM_FULL_LINE_W (288*BM_U)
-#define BM_FULL_LINE_Y BM_LINE_Y_AT(BM_FULL_BOTTOM)
-#define BM_FULL_HINT_X (BM_FULL_LINE_X+2*BM_U)
-#define BM_FULL_HINT_Y BM_HINT_Y_AT(BM_FULL_LINE_Y,BM_FULL_BOTTOM)
+#define BM_FULL_TITLE_X (28*BM_U)
+#define BM_FULL_TITLE_Y (20*BM_U)
+#define BM_FULL_TITLE_SCALE (3*BM_U)
+#define BM_FULL_SUB_X (28*BM_U)
+#define BM_FULL_SUB_Y (52*BM_U)
+#define BM_FULL_SUB_SCALE (2*BM_U)
 #define BM_FULL_ROW_X (16*BM_U)
 #define BM_FULL_ROW_W (288*BM_U)
-#define BM_FULL_ROW_DOT_X (22*BM_U)
-#define BM_FULL_ROW_TEXT_X (28*BM_U)
-#define BM_FULL_ROW_Y(i) ((60+19*(i))*BM_U)
-#define BM_FULL_ROW_H (14*BM_U)
-#define BM_FULL_ROW_TEXT_DY (3*BM_U)
+#define BM_FULL_BAR_W (3*BM_U)
+#define BM_FULL_DOT_X (22*BM_U)
+#define BM_FULL_DOT_W (4*BM_U)
+#define BM_FULL_ROW_Y(i) ((72+17*(i))*BM_U)
+#define BM_FULL_ROW_H (15*BM_U)
+#define BM_FULL_ROW_SCALE (BM_U+1)
+#define BM_FULL_ROW_TEXT_DY (2*BM_U)
+#define BM_FULL_NOTE_SCALE BM_U
+#define BM_FULL_NOTE_DY (4*BM_U)
+#define BM_FULL_COL_NAME (28*BM_U)
+#define BM_FULL_COL_DIMS (93*BM_U)
+#define BM_FULL_COL_MINES (167*BM_U)
+#define BM_FULL_COL_BEST_LABEL (223*BM_U)
+#define BM_FULL_COL_BEST_VALUE (258*BM_U)
+#define BM_FULL_LINE_X (16*BM_U)
+#define BM_FULL_LINE_W (288*BM_U)
+#define BM_FULL_LINE_H (2*BM_U)
+#define BM_FULL_LINE_Y BM_LINE_Y_AT(BM_FULL_BOTTOM)
+#define BM_FULL_HINT_X (BM_FULL_LINE_X+2*BM_U)
+#define BM_FULL_HINT_SCALE (2*BM_U)
+#define BM_FULL_HINT_H (7*BM_FULL_HINT_SCALE)
+#define BM_FULL_HINT_Y BM_HINT_Y_AT(BM_FULL_LINE_Y,BM_FULL_LINE_H,BM_FULL_BOTTOM,BM_FULL_HINT_H)
 
 /* Fixed slot order: main action, sound, music, secondary action, then EXIT.
    EXIT is always the last row, so its index is count-1. */

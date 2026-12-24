@@ -93,23 +93,30 @@ static void menu_frame(const char *heading,const char *sub,int count,int sel,int
         SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_NONE);
         panel(BM_PANEL_X,BM_PANEL_Y,BM_PANEL_W,BM_PANEL_H);
     }
-    color(236,204,130); text(full?BM_FULL_ROW_TEXT_X:BM_TITLE_X,BM_TITLE_Y,BM_TITLE_SCALE,heading);
-    color(143,171,174); text(full?BM_FULL_ROW_TEXT_X:BM_SUB_X,BM_SUB_Y,BM_SUB_SCALE,sub);
+    color(236,204,130);
+    text(full?BM_FULL_TITLE_X:BM_TITLE_X,full?BM_FULL_TITLE_Y:BM_TITLE_Y,
+         full?BM_FULL_TITLE_SCALE:BM_TITLE_SCALE,heading);
+    color(143,171,174);
+    text(full?BM_FULL_SUB_X:BM_SUB_X,full?BM_FULL_SUB_Y:BM_SUB_Y,
+         full?BM_FULL_SUB_SCALE:BM_SUB_SCALE,sub);
     for(int i=0;i<count;i++) {
         if(i!=sel) continue;
         int y=full?BM_FULL_ROW_Y(i):BM_ROW_Y(i);
         int h=full?BM_FULL_ROW_H:BM_ROW_H;
         int x=full?BM_FULL_ROW_X:BM_ROW_X;
         int w=full?BM_FULL_ROW_W:BM_ROW_W;
-        int dotx=full?BM_FULL_ROW_DOT_X:BM_ROW_DOT_X;
+        int bar=full?BM_FULL_BAR_W:BM_ROW_BAR_W;
+        int dotx=full?BM_FULL_DOT_X:BM_ROW_DOT_X;
+        int dotw=full?BM_FULL_DOT_W:BM_ROW_DOT_W;
         color(48,73,73); rect(x,y,w,h);
-        color(240,191,101); rect(x,y,BM_ROW_BAR_W,h);
-        rect(dotx,y+(h-BM_ROW_DOT_W)/2,BM_ROW_DOT_W,BM_ROW_DOT_W);
+        color(240,191,101); rect(x,y,bar,h);
+        rect(dotx,y+(h-dotw)/2,dotw,dotw);
     }
     color(49,76,85); rect(full?BM_FULL_LINE_X:BM_LINE_X,full?BM_FULL_LINE_Y:BM_LINE_Y,
-                          full?BM_FULL_LINE_W:BM_LINE_W,BM_LINE_H);
+                          full?BM_FULL_LINE_W:BM_LINE_W,full?BM_FULL_LINE_H:BM_LINE_H);
     color(151,180,179); text(full?BM_FULL_HINT_X:BM_HINT_X,
-                             full?BM_FULL_HINT_Y:BM_HINT_Y,BM_HINT_SCALE,BM_HINT);
+                             full?BM_FULL_HINT_Y:BM_HINT_Y,
+                             full?BM_FULL_HINT_SCALE:BM_HINT_SCALE,BM_HINT);
 }
 static int menu_count(void) {
     if(screen==MENU_SIZE) return MINE_PRESET_COUNT+1;
@@ -121,23 +128,23 @@ static int menu_count(void) {
 static void draw_sizes(void) {
     menu_frame("BRICK MINES","SELECT MAP SIZE",menu_count(),selected,1);
     for(int i=0;i<MINE_PRESET_COUNT;i++) {
-        int y=BM_FULL_ROW_Y(i),dy=BM_FULL_ROW_TEXT_DY;
+        int y=BM_FULL_ROW_Y(i),dy=BM_FULL_ROW_TEXT_DY,ndy=BM_FULL_NOTE_DY;
         char dims[32],bombs[32],best[32];
         color(i==selected?249:196,i==selected?215:220,i==selected?145:210);
-        text(BM_FULL_ROW_TEXT_X,y+dy,BM_ROW_SCALE,mine_presets[i].name);
+        text(BM_FULL_COL_NAME,y+dy,BM_FULL_ROW_SCALE,mine_presets[i].name);
         snprintf(dims,sizeof(dims),"%d X %d",mine_presets[i].width,mine_presets[i].height);
-        color(149,176,176); text(250,y+dy,BM_ROW_SCALE,dims);
+        color(149,176,176); text(BM_FULL_COL_DIMS,y+dy,BM_FULL_ROW_SCALE,dims);
         snprintf(bombs,sizeof(bombs),"%d M",mine_presets[i].mines);
-        text(350,y+dy,BM_ROW_SCALE,bombs);
+        text(BM_FULL_COL_MINES,y+dy,BM_FULL_ROW_SCALE,bombs);
         if(records.best_ms[i]) format_duration(best,sizeof(best),records.best_ms[i]);
         else strcpy(best,"--:--.-");
-        text(420,y+dy,1,"BEST");
-        text(450,y+dy,1,best);
+        text(BM_FULL_COL_BEST_LABEL,y+ndy,BM_FULL_NOTE_SCALE,"BEST");
+        text(BM_FULL_COL_BEST_VALUE,y+ndy,BM_FULL_NOTE_SCALE,best);
     }
     int y=BM_FULL_ROW_Y(MINE_PRESET_COUNT);
     color(MINE_PRESET_COUNT==selected?249:196,MINE_PRESET_COUNT==selected?215:220,
           MINE_PRESET_COUNT==selected?145:210);
-    text(BM_FULL_ROW_TEXT_X,y+BM_FULL_ROW_TEXT_DY,BM_ROW_SCALE,BM_LABEL_EXIT);
+    text(BM_FULL_COL_NAME,y+BM_FULL_ROW_TEXT_DY,BM_FULL_ROW_SCALE,BM_LABEL_EXIT);
 }
 static void draw_menu(void) {
     const char *items[BM_ROW_MAX],*heading,*sub;
