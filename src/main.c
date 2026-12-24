@@ -1,7 +1,5 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
-#define BRICK_MENU_UNIT 2
-#include "brick_menu.h"
 #include "mines.h"
 #include "records.h"
 #include "font.h"
@@ -10,14 +8,12 @@
 #include <string.h>
 #include <time.h>
 
-typedef enum { MENU_SIZE, MENU_BOARD, MENU_PAUSE, MENU_RESULT, MENU_HELP } Screen;
-static Screen screen=MENU_SIZE, help_from=MENU_SIZE;
 static SDL_Renderer *r;
 static MineGame game;
 static MineRecords records;
 static Uint32 started_at, finished_ms;
 static const char *save_path;
-static int preset=2, selected=2, help_selected, cursor_x, cursor_y, running=1;
+static int preset=2, choosing=1, cursor_x, cursor_y, running=1;
 static uint32_t round_id;
 static SDL_Joystick *joy;
 static void color(int red,int green,int blue) { SDL_SetRenderDrawColor(r,red,green,blue,255); }
@@ -46,6 +42,7 @@ static void centered(int center,int y,int scale,const char *s) {
 static void panel(int x,int y,int w,int h) {
     color(49,76,85); rect(x,y,w,h);
     color(24,40,49); rect(x+2,y+2,w-4,h-4);
+    color(72,101,108); rect(x+4,y+4,w-8,1);
 }
 /* Draw a 16 by 16 pixel symbol at any tile size. */
 static void pixel(int x,int y,int size,int px,int py,int w,int h) {
@@ -83,95 +80,31 @@ static void background(void) {
         if((x/24+y/24)%5==0) { rect(x+9,y+10,3,1); rect(x+10,y+9,1,3); }
     }
 }
-/* Unified menu frame. full=1 is the size picker: no game behind it, so it
-   fills the screen instead of dimming a board and drawing a small panel.
-   Both variants share the same footer rule, and neither draws a top line. */
-static void menu_frame(const char *heading,const char *sub,int count,int sel,int full) {
-    if(!full) {
-        SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(r,10,20,26,190); rect(0,0,640,480);
-        SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_NONE);
-        panel(BM_PANEL_X,BM_PANEL_Y,BM_PANEL_W,BM_PANEL_H);
-    }
-    color(236,204,130);
-    text(full?BM_FULL_TITLE_X:BM_TITLE_X,full?BM_FULL_TITLE_Y:BM_TITLE_Y,
-         full?BM_FULL_TITLE_SCALE:BM_TITLE_SCALE,heading);
-    color(143,171,174);
-    text(full?BM_FULL_SUB_X:BM_SUB_X,full?BM_FULL_SUB_Y:BM_SUB_Y,
-         full?BM_FULL_SUB_SCALE:BM_SUB_SCALE,sub);
-    for(int i=0;i<count;i++) {
-        if(i!=sel) continue;
-        int y=full?BM_FULL_ROW_Y(i):BM_ROW_Y(i);
-        int h=full?BM_FULL_ROW_H:BM_ROW_H;
-        int x=full?BM_FULL_ROW_X:BM_ROW_X;
-        int w=full?BM_FULL_ROW_W:BM_ROW_W;
-        int bar=full?BM_FULL_BAR_W:BM_ROW_BAR_W;
-        int dotx=full?BM_FULL_DOT_X:BM_ROW_DOT_X;
-        int dotw=full?BM_FULL_DOT_W:BM_ROW_DOT_W;
-        color(48,73,73); rect(x,y,w,h);
-        color(240,191,101); rect(x,y,bar,h);
-        rect(dotx,y+(h-dotw)/2,dotw,dotw);
-    }
-    color(49,76,85); rect(full?BM_FULL_LINE_X:BM_LINE_X,full?BM_FULL_LINE_Y:BM_LINE_Y,
-                          full?BM_FULL_LINE_W:BM_LINE_W,full?BM_FULL_LINE_H:BM_LINE_H);
-    color(151,180,179); text(full?BM_FULL_HINT_X:BM_HINT_X,
-                             full?BM_FULL_HINT_Y:BM_HINT_Y,
-                             full?BM_FULL_HINT_SCALE:BM_HINT_SCALE,BM_HINT);
-}
-static int menu_count(void) {
-    if(screen==MENU_SIZE) return MINE_PRESET_COUNT+1;
-    if(screen==MENU_HELP) return 5;
-    if(screen==MENU_PAUSE) return 5;
-    if(screen==MENU_RESULT) return 4;
-    return 0;
-}
 static void draw_sizes(void) {
-    menu_frame("BRICK MINES","SELECT MAP SIZE",menu_count(),selected,1);
+    mine_icon(308,3,24,0);
+    color(236,204,130); centered(320,30,4,"BRICK MINES");
+    color(143,171,174); centered(320,66,2,"SELECT MAP SIZE");
     for(int i=0;i<MINE_PRESET_COUNT;i++) {
-        int y=BM_FULL_ROW_Y(i),dy=BM_FULL_ROW_TEXT_DY,ndy=BM_FULL_NOTE_DY;
-        char dims[32],bombs[32],best[32];
-        color(i==selected?249:196,i==selected?215:220,i==selected?145:210);
-        text(BM_FULL_COL_NAME,y+dy,BM_FULL_ROW_SCALE,mine_presets[i].name);
-        snprintf(dims,sizeof(dims),"%d X %d",mine_presets[i].width,mine_presets[i].height);
-        color(149,176,176); text(BM_FULL_COL_DIMS,y+dy,BM_FULL_ROW_SCALE,dims);
-        snprintf(bombs,sizeof(bombs),"%d M",mine_presets[i].mines);
-        text(BM_FULL_COL_MINES,y+dy,BM_FULL_ROW_SCALE,bombs);
+        int y=96+i*49;
+        if(i==preset) {
+            color(240,191,101); rect(60,y,520,44);
+            color(48,73,73); rect(63,y+3,514,38);
+        } else panel(60,y,520,44);
+        mine_icon(75,y+8,28,0);
+        color(i==preset?249:196,i==preset?215:220,i==preset?145:210);
+        text(120,y+15,2,mine_presets[i].name);
+        char dims[32]; snprintf(dims,sizeof(dims),"%d X %d",mine_presets[i].width,mine_presets[i].height);
+        color(149,176,176); text(220,y+15,2,dims);
+        char bombs[32]; snprintf(bombs,sizeof(bombs),"%d M",mine_presets[i].mines);
+        color(149,176,176); text(332,y+15,2,bombs);
+        char best[32];
         if(records.best_ms[i]) format_duration(best,sizeof(best),records.best_ms[i]);
         else strcpy(best,"--:--.-");
-        text(BM_FULL_COL_BEST_LABEL,y+ndy,BM_FULL_NOTE_SCALE,"BEST");
-        text(BM_FULL_COL_BEST_VALUE,y+ndy,BM_FULL_NOTE_SCALE,best);
+        color(149,176,176); text(415,y+15,1,"BEST");
+        text(451,y+15,2,best);
     }
-    int y=BM_FULL_ROW_Y(MINE_PRESET_COUNT);
-    color(MINE_PRESET_COUNT==selected?249:196,MINE_PRESET_COUNT==selected?215:220,
-          MINE_PRESET_COUNT==selected?145:210);
-    text(BM_FULL_COL_NAME,y+BM_FULL_ROW_TEXT_DY,BM_FULL_ROW_SCALE,BM_LABEL_EXIT);
-}
-static void draw_menu(void) {
-    const char *items[BM_ROW_MAX],*heading,*sub;
-    int count=menu_count();
-    if(screen==MENU_HELP) {
-        const char *help[]={"D PAD MOVES THE CURSOR","A OPENS A CELL","B PLACES A FLAG",
-                            "CLEAR ALL SAFE CELLS","B TO RETURN"};
-        menu_frame("HOW TO PLAY","FIELD GUIDE",count,-1,0);
-        color(196,220,210);
-        for(int i=0;i<count;i++)
-            text(BM_ROW_TEXT_X,BM_ROW_Y(i)+BM_ROW_TEXT_DY,BM_ROW_SCALE,help[i]);
-        return;
-    }
-    if(screen==MENU_PAUSE) {
-        heading="PAUSED"; sub="GAME MENU";
-        items[0]=BM_LABEL_RESUME; items[1]=BM_LABEL_RESTART; items[2]="MAP SIZE";
-        items[3]="HOW TO PLAY"; items[4]=BM_LABEL_EXIT;
-    } else {
-        heading=game.status==MINE_WON?"CLEAR":"BOOM"; sub="ROUND ENDED";
-        items[0]=BM_LABEL_RETRY; items[1]="MAP SIZE";
-        items[2]="HOW TO PLAY"; items[3]=BM_LABEL_EXIT;
-    }
-    menu_frame(heading,sub,count,selected,0);
-    for(int i=0;i<count;i++) {
-        color(i==selected?249:196,i==selected?215:220,i==selected?145:210);
-        text(BM_ROW_TEXT_X,BM_ROW_Y(i)+BM_ROW_TEXT_DY,BM_ROW_SCALE,items[i]);
-    }
+    color(49,76,85); rect(60,438,520,2);
+    color(151,180,179); centered(320,458,2,"A SELECT   B EXIT");
 }
 static void tile(int x,int y,int width,int height,const MineCell *cell,int cursor) {
     int size=width<height?width:height;
@@ -233,28 +166,27 @@ static void draw_board(void) {
         int top=40+y*440/game.height, bottom=40+(y+1)*440/game.height;
         tile(left,top,right-left,bottom-top,&game.cells[y*game.width+x],x==cursor_x&&y==cursor_y);
     }
+    if(game.status==MINE_WON || game.status==MINE_LOST) {
+        panel(140,195,360,90);
+        if(game.status==MINE_WON) {
+            color(135,218,155); centered(320,207,3,"CLEAR");
+        } else {
+            color(255,151,107); centered(320,207,3,"BOOM");
+        }
+        color(148,173,173); centered(320,250,2,"A NEW   MENU SIZE");
+    }
 }
 static void draw(void) {
     background();
-    if(screen==MENU_SIZE) draw_sizes();
-    else {
-        draw_board();
-        if(screen!=MENU_BOARD) draw_menu();
-    }
+    if(choosing) draw_sizes(); else draw_board();
     SDL_RenderPresent(r);
 }
-static void title(void) { screen=MENU_SIZE; selected=preset; }
-static void open_help(void) {
-    help_from=screen; help_selected=selected; screen=MENU_HELP; selected=0;
-}
 static void new_board(void) {
-    if(screen==MENU_SIZE) preset=selected;
     uint64_t counter=SDL_GetPerformanceCounter();
     uint32_t seed=(uint32_t)counter ^ (uint32_t)(counter>>32) ^ (uint32_t)time(NULL) ^ (++round_id*0x9e3779b9u);
     mine_reset(&game,preset,seed);
     started_at=finished_ms=0;
-    cursor_x=game.width/2; cursor_y=game.height/2;
-    screen=MENU_BOARD; selected=0;
+    cursor_x=game.width/2; cursor_y=game.height/2; choosing=0;
 }
 static void reveal_at(int x,int y) {
     MineStatus before=game.status;
@@ -267,53 +199,29 @@ static void reveal_at(int x,int y) {
         if(game.status==MINE_WON && records_improve(&records,preset,finished_ms)) {
             if(!records_save(&records,save_path)) fprintf(stderr,"Could not save mine records: %s\n",save_path);
         }
-        screen=MENU_RESULT; selected=0;
     }
 }
-static void back(void);
-/* Unified menu logic: main action first, EXIT always the last row. */
 static void confirm(void) {
-    if(screen==MENU_HELP) { back(); return; }
-    if(screen==MENU_BOARD) { reveal_at(cursor_x,cursor_y); return; }
-    if(screen==MENU_SIZE) {
-        if(selected==BM_EXIT_INDEX(menu_count())) { running=0; return; }
-        new_board(); return;
-    }
-    if(selected==BM_EXIT_INDEX(menu_count())) { running=0; return; }
-    if(screen==MENU_PAUSE) {
-        if(selected==0) screen=MENU_BOARD;
-        else if(selected==1) new_board();
-        else if(selected==2) title();
-        else if(selected==3) open_help();
-    } else if(screen==MENU_RESULT) {
-        if(selected==0) new_board();
-        else if(selected==1) title();
-        else if(selected==2) open_help();
-    }
+    if(choosing || game.status==MINE_WON || game.status==MINE_LOST) new_board();
+    else reveal_at(cursor_x,cursor_y);
 }
 static void back(void) {
-    if(screen==MENU_HELP) { screen=help_from; selected=help_selected; return; }
-    if(screen==MENU_BOARD) { screen=MENU_PAUSE; selected=0; return; }
-    if(screen==MENU_PAUSE) { screen=MENU_BOARD; return; }
-    if(screen==MENU_RESULT) { title(); return; }
-    running=0; /* MENU_SIZE: B leaves the game */
+    if(choosing) running=0;
+    else choosing=1;
 }
 static void flag(void) {
-    if(screen==MENU_BOARD) mine_flag(&game,cursor_x,cursor_y);
-    else back();
-}
-static void menu_move(int d) {
-    int n=menu_count();
-    if(n<=0 || screen==MENU_HELP) return;
-    selected=(selected+n+d)%n;
-    if(screen==MENU_SIZE && selected<MINE_PRESET_COUNT) preset=selected;
+    if(choosing) running=0;
+    else mine_flag(&game,cursor_x,cursor_y);
 }
 static void move(int dx,int dy) {
-    if(screen==MENU_BOARD) {
+    if(choosing) {
+        int delta=dy?dy:dx;
+        if(delta) preset=(preset+delta+MINE_PRESET_COUNT)%MINE_PRESET_COUNT;
+    } else {
         int x=cursor_x+dx,y=cursor_y+dy;
         if(x>=0&&x<game.width) cursor_x=x;
         if(y>=0&&y<game.height) cursor_y=y;
-    } else if(dy) menu_move(dy); /* unified: up/down moves the menu cursor */
+    }
 }
 static void open_joy(int index) { if(!joy) joy=SDL_JoystickOpen(index); }
 int main(int argc,char **argv) {
@@ -345,7 +253,7 @@ int main(int argc,char **argv) {
                 switch(e.key.keysym.sym) {
                     case SDLK_RETURN: case SDLK_SPACE: confirm(); break;
                     case SDLK_f: case SDLK_x: flag(); break;
-                    case SDLK_ESCAPE: case SDLK_TAB: case SDLK_p: back(); break;
+                    case SDLK_ESCAPE: case SDLK_TAB: back(); break;
                     case SDLK_q: running=0; break;
                     default: break;
                 }
@@ -355,13 +263,9 @@ int main(int argc,char **argv) {
                 SDL_JoystickClose(joy); joy=NULL;
             }
             if(e.type==SDL_JOYBUTTONDOWN && joy && e.jbutton.which==SDL_JoystickInstanceID(joy)) {
-                /* Unified mapping: A / START confirm, B / SELECT / MENU back.
-                   B flags a cell during play; START opens the pause menu. */
-                if(e.jbutton.button==BM_BTN_START && screen==MENU_BOARD) { screen=MENU_PAUSE; selected=0; }
-                else if(e.jbutton.button==BM_BTN_A || e.jbutton.button==BM_BTN_START) confirm();
-                else if(e.jbutton.button==BM_BTN_B && screen==MENU_BOARD) mine_flag(&game,cursor_x,cursor_y);
-                else if(e.jbutton.button==BM_BTN_B || e.jbutton.button==BM_BTN_SELECT ||
-                        e.jbutton.button==BM_BTN_MENU) back();
+                if(e.jbutton.button==1 || e.jbutton.button==7) confirm();
+                else if(e.jbutton.button==0) flag();
+                else if(e.jbutton.button==6 || e.jbutton.button==8) back();
             }
         }
         const Uint8 *keys=SDL_GetKeyboardState(NULL);
@@ -370,8 +274,7 @@ int main(int argc,char **argv) {
         if(joy && !dx && !dy) {
             int ax=SDL_JoystickNumAxes(joy)>0?SDL_JoystickGetAxis(joy,0):0;
             int ay=SDL_JoystickNumAxes(joy)>1?SDL_JoystickGetAxis(joy,1):0;
-            dx=(ax>BM_AXIS_THRESHOLD)-(ax< -BM_AXIS_THRESHOLD);
-            dy=(ay>BM_AXIS_THRESHOLD)-(ay< -BM_AXIS_THRESHOLD);
+            dx=(ax>18000)-(ax< -18000); dy=(ay>18000)-(ay< -18000);
             if(SDL_JoystickNumHats(joy)>0) {
                 Uint8 hat=SDL_JoystickGetHat(joy,0);
                 dx+=(hat&SDL_HAT_RIGHT?1:0)-(hat&SDL_HAT_LEFT?1:0);
@@ -388,10 +291,8 @@ int main(int argc,char **argv) {
         } else if((dx||dy) && (Sint32)(now-repeat_at)>=0) {
             move(dx,dy); repeat_at=now+85;
         }
-        if(smoke) {
-            if(frames==0) { confirm(); if(screen!=MENU_BOARD) return 2; }
-            if(frames==1) confirm();
-        }
+        if(smoke && frames==0) confirm();
+        if(smoke && frames==1) reveal_at(cursor_x,cursor_y);
         draw();
         if(smoke && ++frames>=5) running=0;
         SDL_Delay(8);
