@@ -46,7 +46,6 @@ static void centered(int center,int y,int scale,const char *s) {
 static void panel(int x,int y,int w,int h) {
     color(49,76,85); rect(x,y,w,h);
     color(24,40,49); rect(x+2,y+2,w-4,h-4);
-    color(72,101,108); rect(x+4,y+4,w-8,1);
 }
 /* Draw a 16 by 16 pixel symbol at any tile size. */
 static void pixel(int x,int y,int size,int px,int py,int w,int h) {
@@ -84,25 +83,33 @@ static void background(void) {
         if((x/24+y/24)%5==0) { rect(x+9,y+10,3,1); rect(x+10,y+9,1,3); }
     }
 }
-/* Unified menu frame: the same panel geometry in every game of the collection.
-   dense=1 uses the compact row pitch needed by the eight-row size picker. */
-static void menu_frame(const char *heading,const char *sub,int count,int sel,int dense) {
-    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(r,10,20,26,190); rect(0,0,640,480);
-    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_NONE);
-    panel(BM_PANEL_X,BM_PANEL_Y,BM_PANEL_W,BM_PANEL_H);
-    color(236,204,130); text(BM_TITLE_X,BM_TITLE_Y,BM_TITLE_SCALE,heading);
-    color(143,171,174); text(BM_SUB_X,BM_SUB_Y,BM_SUB_SCALE,sub);
+/* Unified menu frame. full=1 is the size picker: no game behind it, so it
+   fills the screen instead of dimming a board and drawing a small panel.
+   Both variants share the same footer rule, and neither draws a top line. */
+static void menu_frame(const char *heading,const char *sub,int count,int sel,int full) {
+    if(!full) {
+        SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r,10,20,26,190); rect(0,0,640,480);
+        SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_NONE);
+        panel(BM_PANEL_X,BM_PANEL_Y,BM_PANEL_W,BM_PANEL_H);
+    }
+    color(236,204,130); text(full?BM_FULL_ROW_TEXT_X:BM_TITLE_X,BM_TITLE_Y,BM_TITLE_SCALE,heading);
+    color(143,171,174); text(full?BM_FULL_ROW_TEXT_X:BM_SUB_X,BM_SUB_Y,BM_SUB_SCALE,sub);
     for(int i=0;i<count;i++) {
         if(i!=sel) continue;
-        int y=dense?BM_LIST_ROW_Y(i):BM_ROW_Y(i);
-        int h=dense?BM_LIST_ROW_H:BM_ROW_H;
-        color(48,73,73); rect(BM_ROW_X,y,BM_ROW_W,h);
-        color(240,191,101); rect(BM_ROW_X,y,BM_ROW_BAR_W,h);
-        rect(BM_ROW_DOT_X,y+(h-BM_ROW_DOT_W)/2,BM_ROW_DOT_W,BM_ROW_DOT_W);
+        int y=full?BM_FULL_ROW_Y(i):BM_ROW_Y(i);
+        int h=full?BM_FULL_ROW_H:BM_ROW_H;
+        int x=full?BM_FULL_ROW_X:BM_ROW_X;
+        int w=full?BM_FULL_ROW_W:BM_ROW_W;
+        int dotx=full?BM_FULL_ROW_DOT_X:BM_ROW_DOT_X;
+        color(48,73,73); rect(x,y,w,h);
+        color(240,191,101); rect(x,y,BM_ROW_BAR_W,h);
+        rect(dotx,y+(h-BM_ROW_DOT_W)/2,BM_ROW_DOT_W,BM_ROW_DOT_W);
     }
-    color(49,76,85); rect(BM_LINE_X,BM_LINE_Y,BM_LINE_W,BM_LINE_H);
-    color(151,180,179); text(BM_HINT_X,BM_HINT_Y,BM_HINT_SCALE,BM_HINT);
+    color(49,76,85); rect(full?BM_FULL_LINE_X:BM_LINE_X,full?BM_FULL_LINE_Y:BM_LINE_Y,
+                          full?BM_FULL_LINE_W:BM_LINE_W,BM_LINE_H);
+    color(151,180,179); text(full?BM_FULL_HINT_X:BM_HINT_X,
+                             full?BM_FULL_HINT_Y:BM_HINT_Y,BM_HINT_SCALE,BM_HINT);
 }
 static int menu_count(void) {
     if(screen==MENU_SIZE) return MINE_PRESET_COUNT+1;
@@ -114,10 +121,10 @@ static int menu_count(void) {
 static void draw_sizes(void) {
     menu_frame("BRICK MINES","SELECT MAP SIZE",menu_count(),selected,1);
     for(int i=0;i<MINE_PRESET_COUNT;i++) {
-        int y=BM_LIST_ROW_Y(i),dy=BM_LIST_ROW_TEXT_DY;
+        int y=BM_FULL_ROW_Y(i),dy=BM_FULL_ROW_TEXT_DY;
         char dims[32],bombs[32],best[32];
         color(i==selected?249:196,i==selected?215:220,i==selected?145:210);
-        text(BM_ROW_TEXT_X,y+dy,BM_ROW_SCALE,mine_presets[i].name);
+        text(BM_FULL_ROW_TEXT_X,y+dy,BM_ROW_SCALE,mine_presets[i].name);
         snprintf(dims,sizeof(dims),"%d X %d",mine_presets[i].width,mine_presets[i].height);
         color(149,176,176); text(250,y+dy,BM_ROW_SCALE,dims);
         snprintf(bombs,sizeof(bombs),"%d M",mine_presets[i].mines);
@@ -127,10 +134,10 @@ static void draw_sizes(void) {
         text(420,y+dy,1,"BEST");
         text(450,y+dy,1,best);
     }
-    int y=BM_LIST_ROW_Y(MINE_PRESET_COUNT);
+    int y=BM_FULL_ROW_Y(MINE_PRESET_COUNT);
     color(MINE_PRESET_COUNT==selected?249:196,MINE_PRESET_COUNT==selected?215:220,
           MINE_PRESET_COUNT==selected?145:210);
-    text(BM_ROW_TEXT_X,y+BM_LIST_ROW_TEXT_DY,BM_ROW_SCALE,BM_LABEL_EXIT);
+    text(BM_FULL_ROW_TEXT_X,y+BM_FULL_ROW_TEXT_DY,BM_ROW_SCALE,BM_LABEL_EXIT);
 }
 static void draw_menu(void) {
     const char *items[BM_ROW_MAX],*heading,*sub;
